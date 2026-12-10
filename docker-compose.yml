@@ -1,0 +1,160 @@
+services:
+  alloy:
+    image: grafana/alloy:v1.5.1
+    container_name: alloy
+    restart: unless-stopped
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./telemetry/alloy:/etc/alloy
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+      - "12345:12345"
+    mem_limit: 256m
+    depends_on:
+      - prometheus
+      - tempo
+      - loki
+
+  prometheus:
+    image: prom/prometheus:v3.0.1
+    container_name: prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=6h
+      - --web.enable-remote-write-receiver
+      - --enable-feature=exemplar-storage
+    volumes:
+      - ./telemetry/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "9090:9090"
+    mem_limit: 384m
+
+  tempo:
+    image: grafana/tempo:2.6.1
+    container_name: tempo
+    restart: unless-stopped
+    command: ["-config.file=/etc/tempo/tempo.yaml"]
+    environment:
+      GOMEMLIMIT: 320MiB
+    volumes:
+      - ./telemetry/tempo/tempo.yaml:/etc/tempo/tempo.yaml:ro
+      - tempo_data:/tmp/tempo
+    ports:
+      - "3200:3200"
+    mem_limit: 384m
+
+  loki:
+    image: grafana/loki:3.3.2
+    container_name: loki
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/loki.yaml"]
+    environment:
+      GOMEMLIMIT: 200MiB
+    volumes:
+      - ./telemetry/loki/loki.yaml:/etc/loki/loki.yaml:ro
+      - loki_data:/tmp/loki
+    ports:
+      - "3100:3100"
+    mem_limit: 256m
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    container_name: grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GF_SECURITY_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GF_SECURITY_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./telemetry/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    mem_limit: 256m
+    depends_on:
+      - prometheus
+      - loki
+      - tempo
+
+  ledger-service:
+    build:
+      context: .
+      dockerfile: services/Dockerfile
+    container_name: ledger-service
+    restart: unless-stopped
+    command: ["uvicorn", "services.ledger_service.app:app", "--host", "0.0.0.0", "--port", "8012"]
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
+      HEARTBEAT_INTERVAL_S: ${HEARTBEAT_INTERVAL_S:-2.0}
+    ports:
+      - "8012:8012"
+    mem_limit: 192m
+    depends_on:
+      - alloy
+
+  fraud-check:
+    build:
+      context: .
+      dockerfile: services/Dockerfile
+    container_name: fraud-check
+    restart: unless-stopped
+    command: ["uvicorn", "services.fraud_check.app:app", "--host", "0.0.0.0", "--port", "8013"]
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
+      HEARTBEAT_INTERVAL_S: ${HEARTBEAT_INTERVAL_S:-2.0}
+    ports:
+      - "8013:8013"
+    mem_limit: 192m
+    depends_on:
+      - alloy
+
+  payment-gateway:
+    build:
+      context: .
+      dockerfile: services/Dockerfile
+    container_name: payment-gateway
+    restart: unless-stopped
+    command: ["uvicorn", "services.payment_gateway.app:app", "--host", "0.0.0.0", "--port", "8011"]
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
+      FRAUD_SERVICE_URL: http://fraud-check:8013
+      LEDGER_SERVICE_URL: http://ledger-service:8012
+      INITIAL_FAULT_MODE: ${INITIAL_FAULT_MODE:-normal}
+      HEARTBEAT_INTERVAL_S: ${HEARTBEAT_INTERVAL_S:-2.0}
+    ports:
+      - "8011:8011"
+    mem_limit: 192m
+    depends_on:
+      - alloy
+      - ledger-service
+      - fraud-check
+
+  traffic-gen:
+    build:
+      context: .
+      dockerfile: services/Dockerfile
+    container_name: traffic-gen
+    restart: unless-stopped
+    command: ["python", "-m", "services.traffic_gen.runner"]
+    environment:
+      PAYMENT_GATEWAY_URL: http://payment-gateway:8011
+      LEDGER_SERVICE_URL: http://ledger-service:8012
+      FRAUD_SERVICE_URL: http://fraud-check:8013
+      TRAFFIC_INTERVAL_S: ${TRAFFIC_INTERVAL_S:-0.75}
+    mem_limit: 128m
+    depends_on:
+      - payment-gateway
+
+volumes:
+  prometheus_data:
+  tempo_data:
+  loki_data:
+  grafana_data:
