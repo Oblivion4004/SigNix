@@ -41,6 +41,10 @@ services:
     image: grafana/tempo:2.6.1
     container_name: tempo
     restart: unless-stopped
+    # Run as root on single-user laptop stacks so Tempo can create its data
+    # subdirectories (/tmp/tempo/blocks) inside the named volume. The volume is
+    # root-owned by Docker; the default Tempo user (10001) cannot mkdir into it.
+    user: "root"
     command: ["-config.file=/etc/tempo/tempo.yaml"]
     environment:
       GOMEMLIMIT: 320MiB
@@ -55,6 +59,9 @@ services:
     image: grafana/loki:3.3.2
     container_name: loki
     restart: unless-stopped
+    # Same reason as Tempo: Loki (user 10001) cannot create /tmp/loki/rules in a
+    # root-owned named volume on a single-user laptop stack.
+    user: "root"
     command: ["-config.file=/etc/loki/loki.yaml"]
     environment:
       GOMEMLIMIT: 200MiB
