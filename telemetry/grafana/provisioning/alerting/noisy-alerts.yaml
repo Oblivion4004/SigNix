@@ -11,7 +11,7 @@ groups:
         condition: C
         for: 0s
         noDataState: OK
-        execErrState: Alerting
+        execErrState: Error
         labels:
           severity: warning
           team: payments
@@ -26,11 +26,24 @@ groups:
             model:
               expr: histogram_quantile(0.95, sum by (le) (rate(fintech_request_duration_seconds_bucket[1m])))
               refId: A
+          - refId: B
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              reducer: last
+              expression: A
+              refId: B
           - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
             datasourceUid: __expr__
             model:
               type: threshold
-              expression: A
+              expression: B
               conditions:
                 - evaluator:
                     type: gt
@@ -42,7 +55,7 @@ groups:
         condition: C
         for: 0s
         noDataState: OK
-        execErrState: Alerting
+        execErrState: Error
         labels:
           severity: warning
           team: payments-backup
@@ -57,11 +70,24 @@ groups:
             model:
               expr: histogram_quantile(0.90, sum by (le) (rate(fintech_request_duration_seconds_bucket[1m])))
               refId: A
+          - refId: B
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              reducer: last
+              expression: A
+              refId: B
           - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
             datasourceUid: __expr__
             model:
               type: threshold
-              expression: A
+              expression: B
               conditions:
                 - evaluator:
                     type: gt
@@ -73,7 +99,7 @@ groups:
         condition: C
         for: 0s
         noDataState: OK
-        execErrState: Alerting
+        execErrState: Error
         labels:
           severity: info
         annotations:
@@ -87,11 +113,24 @@ groups:
             model:
               expr: sum(rate(fintech_http_requests_total[1m]))
               refId: A
+          - refId: B
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              reducer: last
+              expression: A
+              refId: B
           - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
             datasourceUid: __expr__
             model:
               type: threshold
-              expression: A
+              expression: B
               conditions:
                 - evaluator:
                     type: gt
@@ -103,7 +142,7 @@ groups:
         condition: C
         for: 0s
         noDataState: OK
-        execErrState: Alerting
+        execErrState: Error
         labels:
           severity: warning
         annotations:
@@ -117,11 +156,24 @@ groups:
             model:
               expr: prometheus_tsdb_head_series
               refId: A
+          - refId: B
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              reducer: last
+              expression: A
+              refId: B
           - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
             datasourceUid: __expr__
             model:
               type: threshold
-              expression: A
+              expression: B
               conditions:
                 - evaluator:
                     type: gt
