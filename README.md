@@ -8,6 +8,7 @@ Read [`PROBLEM_STATEMENT.md`](PROBLEM_STATEMENT.md) carefully before editing cod
 
 ## Architecture
 
+- **`frontend`** (`:8080`) — Fintech Merchant Checkout & Settlement Simulator UI (same-origin `/api/pay` + live service health strip + copyable `tx_id` log).
 - **`payment-gateway`** (`:8011`) — Authorizes `INR` transactions, calls Fraud Check + Ledger, exposes `/metrics` and `/admin/fault`.
 - **`ledger-service`** (`:8012`) — Commits double-entry settlement records and detects charge-vs-settled divergence.
 - **`fraud-check`** (`:8013`) — Evaluates transaction risk scores with nested spans and verbose `DEBUG` logs.
@@ -27,6 +28,7 @@ docker compose up --build -d
 *(If Docker BuildKit hits a corporate/local TLS proxy during build, run `DOCKER_BUILDKIT=0 docker compose build && docker compose up -d`.)*
 
 Check running UIs & endpoints:
+- **Fintech Checkout UI:** http://localhost:8080 (triggers live transactions + displays settlement status & `tx_id`)
 - **Grafana:** http://localhost:3000 (`admin` / `admin`) — inspect **Alerting** (`Fintech-Noise`) and **Explore**
 - **Grafana Alloy UI:** http://localhost:12345 (`POST http://localhost:12345/-/reload` hot-reloads `telemetry/alloy/config.alloy`)
 - **Prometheus:** http://localhost:9090

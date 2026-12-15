@@ -16,11 +16,21 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install dependencies
+      - name: Install backend dependencies
         run: pip install -r services/requirements.txt
 
-      - name: Run unit tests
+      - name: Run backend unit tests
         run: pytest -q
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: services/frontend/package-lock.json
+
+      - name: Typecheck & build frontend
+        working-directory: services/frontend
+        run: npm ci && npm run build
 
       - name: Validate Docker Compose config
         run: docker compose config --quiet
