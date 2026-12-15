@@ -35,58 +35,65 @@ export interface TxRecord {
 export interface ServiceStatus {
   key: "gateway" | "ledger" | "fraud";
   label: string;
+  port: string;
   up: boolean;
   meta?: string;
 }
 
-export interface PaymentPreset {
+export interface InvoiceItem {
   id: string;
-  label: string;
-  badge: string;
-  payload: Partial<PayPayload>;
+  sku: string;
+  title: string;
+  subtitle: string;
+  amount_inr: number;
+  corridor: Corridor;
+  merchant_tier: MerchantTier;
 }
 
-export const PAYMENT_PRESETS: PaymentPreset[] = [
+export const INVOICE_ITEMS: InvoiceItem[] = [
   {
-    id: "upi-retail",
-    label: "UPI Retail",
-    badge: "₹499",
-    payload: {
-      amount_inr: 499,
-      corridor: "upi_collect",
-      merchant_tier: "retail",
-    },
+    id: "ent-quota",
+    sku: "INV-2041",
+    title: "Enterprise API Clearing Pack",
+    subtitle: "High-value settlement route",
+    amount_inr: 14500,
+    corridor: "imps",
+    merchant_tier: "enterprise",
   },
   {
-    id: "enterprise-hv",
-    label: "High-Value IMPS",
-    badge: "₹14,500",
-    payload: {
-      amount_inr: 14500,
-      corridor: "imps",
-      merchant_tier: "enterprise",
-    },
+    id: "pos-renew",
+    sku: "INV-2042",
+    title: "POS Terminal Annual License",
+    subtitle: "3DS merchant card billing",
+    amount_inr: 2450,
+    corridor: "card_3ds",
+    merchant_tier: "smb",
   },
   {
-    id: "card-smb",
-    label: "Card 3DS SMB",
-    badge: "₹2,450",
-    payload: {
-      amount_inr: 2450,
-      corridor: "card_3ds",
-      merchant_tier: "smb",
-    },
+    id: "upi-cart",
+    sku: "INV-2043",
+    title: "Retail Storefront Cart #884",
+    subtitle: "Standard UPI collect flow",
+    amount_inr: 499,
+    corridor: "upi_collect",
+    merchant_tier: "retail",
   },
   {
-    id: "upi-qr",
-    label: "UPI QR Quick",
-    badge: "₹185",
-    payload: {
-      amount_inr: 185,
-      corridor: "upi_qr",
-      merchant_tier: "retail",
-    },
+    id: "qr-express",
+    sku: "INV-2044",
+    title: "Express Counter QR Order",
+    subtitle: "Instant QR micro-checkout",
+    amount_inr: 185,
+    corridor: "upi_qr",
+    merchant_tier: "retail",
   },
+];
+
+export const CORRIDOR_OPTIONS: Array<{ id: Corridor; label: string; hint: string }> = [
+  { id: "upi_collect", label: "UPI Collect", hint: "VPA / Handle" },
+  { id: "upi_qr", label: "UPI QR", hint: "Scan & Pay" },
+  { id: "imps", label: "IMPS Transfer", hint: "Bank Rail" },
+  { id: "card_3ds", label: "Card 3DS", hint: "Visa / Mastercard" },
 ];
 
 export async function submitPayment(payload: PayPayload): Promise<TxRecord> {
@@ -160,10 +167,15 @@ export async function submitPayment(payload: PayPayload): Promise<TxRecord> {
 }
 
 export async function checkAllServicesHealth(): Promise<ServiceStatus[]> {
-  const targets: Array<{ key: ServiceStatus["key"]; label: string; url: string }> = [
-    { key: "gateway", label: "Payment Gateway", url: "/health/gateway" },
-    { key: "ledger", label: "Ledger Service", url: "/health/ledger" },
-    { key: "fraud", label: "Fraud Check", url: "/health/fraud" },
+  const targets: Array<{
+    key: ServiceStatus["key"];
+    label: string;
+    port: string;
+    url: string;
+  }> = [
+    { key: "gateway", label: "payment-gateway", port: ":8011", url: "/health/gateway" },
+    { key: "ledger", label: "ledger-service", port: ":8012", url: "/health/ledger" },
+    { key: "fraud", label: "fraud-check", port: ":8013", url: "/health/fraud" },
   ];
 
   return Promise.all(
@@ -171,7 +183,7 @@ export async function checkAllServicesHealth(): Promise<ServiceStatus[]> {
       try {
         const res = await fetch(target.url, { cache: "no-store" });
         if (!res.ok) {
-          return { key: target.key, label: target.label, up: false };
+          return { key: target.key, label: target.label, port: target.port, up: false };
         }
         const json = (await res.json()) as { status?: string; entries?: number };
         const up = json.status === "ok";
@@ -179,9 +191,9 @@ export async function checkAllServicesHealth(): Promise<ServiceStatus[]> {
           target.key === "ledger" && typeof json.entries === "number"
             ? `${json.entries} entries`
             : undefined;
-        return { key: target.key, label: target.label, up, meta };
+        return { key: target.key, label: target.label, port: target.port, up, meta };
       } catch {
-        return { key: target.key, label: target.label, up: false };
+        return { key: target.key, label: target.label, port: target.port, up: false };
       }
     })
   );
