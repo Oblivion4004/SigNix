@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "signix-grafana": {
+      "command": "mcp-grafana",
+      "args": [
+        "--transport", "stdio",
+        "--disable-write",
+        "--enabled-tools", "dashboard,prometheus,loki,tempo,alerting,api"
+      ],
+      "env": {
+        "GRAFANA_URL": "http://127.0.0.1:3001"
+      }
+    }
+  }
+}

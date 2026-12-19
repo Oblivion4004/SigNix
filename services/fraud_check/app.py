@@ -6,7 +6,6 @@ import asyncio
 import os
 import random
 import time
-import uuid
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
@@ -14,7 +13,8 @@ from opentelemetry import trace
 from pydantic import BaseModel
 
 from services.common.telemetry import (
-    record_high_cardinality_metric,
+    FINTECH_REQUESTS_TOTAL,
+    record_request_metrics,
     setup_telemetry,
     start_debug_heartbeat,
 )
@@ -33,6 +33,7 @@ class FraudRequest(BaseModel):
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     start_debug_heartbeat(log, SERVICE_NAME, interval_s=float(os.getenv("HEARTBEAT_INTERVAL_S", "2.0")))
+    FINTECH_REQUESTS_TOTAL.labels(SERVICE_NAME, "/fraud/score", "504")
     yield
 
 
@@ -49,7 +50,6 @@ def health() -> dict[str, str]:
 @app.post("/fraud/score")
 async def score_transaction(req: FraudRequest) -> dict[str, object]:
     t0 = time.perf_counter()
-    req_id = f"req_{uuid.uuid4().hex[:10]}"
     status_code = 200
 
     with tracer.start_as_current_span("fraud.evaluate") as span:
@@ -79,12 +79,9 @@ async def score_transaction(req: FraudRequest) -> dict[str, object]:
             log.info("fraud_scored tx_id=%s risk_score=%.3f", req.tx_id, risk_score)
             return {"tx_id": req.tx_id, "risk_score": risk_score, "decision": "ALLOW"}
         finally:
-            record_high_cardinality_metric(
+            record_request_metrics(
                 service=SERVICE_NAME,
                 endpoint="/fraud/score",
                 status_code=status_code,
-                user_id=req.user_id,
-                tx_id=req.tx_id,
-                request_id=req_id,
                 duration_s=time.perf_counter() - t0,
             )

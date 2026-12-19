@@ -1,0 +1,220 @@
+{
+  "uid": "signix-stable",
+  "title": "SigNix · Verified recovery",
+  "editable": false,
+  "schemaVersion": 39,
+  "version": 1,
+  "tags": [
+    "signix",
+    "track-2"
+  ],
+  "timezone": "utc",
+  "time": {
+    "from": "2026-12-19T10:15:36.378+00:00",
+    "to": "2026-12-19T10:16:06.397+00:00"
+  },
+  "links": [
+    {
+      "title": "Before and after",
+      "type": "link",
+      "url": "/d/signix-before-after",
+      "keepTime": false
+    },
+    {
+      "title": "Incident evidence",
+      "type": "link",
+      "url": "/d/signix-incident-evidence",
+      "keepTime": false
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "title": "Verified recovery window",
+      "type": "text",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 4
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "All four symptom rules were healthy and inactive during the recorded check. [Open the associated organizer replay](/d/signix-incident-evidence?from=1797675115318&to=1797675242030). Use Incident evidence to inspect current optimized telemetry."
+      }
+    },
+    {
+      "id": 2,
+      "title": "Gateway HTTP 5xx",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "signix-recorded"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#8198b4"
+          },
+          "max": 1
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "signix-recorded"
+          },
+          "scenarioId": "csv_content",
+          "csvContent": "Time,Gateway HTTP 5xx\n2026-12-19T10:15:36.378+00:00,0.0\n2026-12-19T10:15:41.378+00:00,0.0\n2026-12-19T10:15:46.378+00:00,0.0\n2026-12-19T10:15:51.378+00:00,0.0\n2026-12-19T10:15:56.378+00:00,0.0\n2026-12-19T10:16:01.378+00:00,0.0\n2026-12-19T10:16:06.378+00:00,0.0\n"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Payment p95 latency",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "signix-recorded"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#8198b4"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "signix-recorded"
+          },
+          "scenarioId": "csv_content",
+          "csvContent": "Time,Payment p95 latency\n2026-12-19T10:15:36.378+00:00,0.0960483870967742\n2026-12-19T10:15:41.378+00:00,0.09597826086956522\n2026-12-19T10:15:46.378+00:00,0.095625\n2026-12-19T10:15:51.378+00:00,0.0955952380952381\n2026-12-19T10:15:56.378+00:00,0.0955357142857143\n2026-12-19T10:16:01.378+00:00,0.095\n2026-12-19T10:16:06.378+00:00,0.095\n"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Detected settlement mismatches",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "signix-recorded"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#8198b4"
+          },
+          "max": 1
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "signix-recorded"
+          },
+          "scenarioId": "csv_content",
+          "csvContent": "Time,Detected settlement mismatches\n2026-12-19T10:15:36.378+00:00,0.0\n2026-12-19T10:15:41.378+00:00,0.0\n2026-12-19T10:15:46.378+00:00,0.0\n2026-12-19T10:15:51.378+00:00,0.0\n2026-12-19T10:15:56.378+00:00,0.0\n2026-12-19T10:16:01.378+00:00,0.0\n2026-12-19T10:16:06.378+00:00,0.0\n"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Payments observed by Alloy",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "signix-recorded"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#8198b4"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "signix-recorded"
+          },
+          "scenarioId": "csv_content",
+          "csvContent": "Time,Payments observed by Alloy\n2026-12-19T10:15:36.378+00:00,1.2333333333333334\n2026-12-19T10:15:41.378+00:00,1.225030625765644\n2026-12-19T10:15:46.378+00:00,1.2333744458148603\n2026-12-19T10:15:51.378+00:00,1.25\n2026-12-19T10:15:56.378+00:00,1.2332922235925468\n2026-12-19T10:16:01.378+00:00,1.224969375765606\n2026-12-19T10:16:06.378+00:00,1.2333333333333334\n"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Current actionable rules",
+      "type": "alertlist",
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 24,
+        "h": 7
+      },
+      "options": {
+        "viewMode": "list",
+        "groupMode": "default",
+        "maxItems": 12,
+        "stateFilter": {
+          "firing": true,
+          "pending": true,
+          "error": true,
+          "noData": true,
+          "normal": true
+        }
+      }
+    }
+  ]
+}

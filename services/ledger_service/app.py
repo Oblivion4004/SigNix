@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 import time
-import uuid
 from collections import deque
 from contextlib import asynccontextmanager
 
@@ -13,7 +12,10 @@ from opentelemetry import trace
 from pydantic import BaseModel
 
 from services.common.telemetry import (
-    record_high_cardinality_metric,
+    FINTECH_COMMITTED_VOLUME_INR,
+    METRIC_CORRIDORS,
+    metric_corridor,
+    record_request_metrics,
     setup_telemetry,
     start_debug_heartbeat,
 )
@@ -34,6 +36,8 @@ class LedgerRecord(BaseModel):
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     start_debug_heartbeat(log, SERVICE_NAME, interval_s=float(os.getenv("HEARTBEAT_INTERVAL_S", "2.0")))
+    for corridor in METRIC_CORRIDORS:
+        FINTECH_COMMITTED_VOLUME_INR.labels(service=SERVICE_NAME, stage="settled", corridor=corridor)
     yield
 
 
@@ -50,8 +54,7 @@ def health() -> dict[str, object]:
 @app.post("/ledger/record")
 def record_entry(entry: LedgerRecord) -> dict[str, object]:
     t0 = time.perf_counter()
-    req_id = f"req_{uuid.uuid4().hex[:10]}"
-    mismatch = abs(entry.charged_inr - entry.settled_inr) > 0.01
+    mismatch = round(entry.charged_inr * 100) != round(entry.settled_inr * 100)
 
     with tracer.start_as_current_span("ledger.commit") as span:
         span.set_attribute("fintech.tx_id", entry.tx_id)
@@ -71,6 +74,9 @@ def record_entry(entry: LedgerRecord) -> dict[str, object]:
                 "mismatch": mismatch,
             }
         )
+        FINTECH_COMMITTED_VOLUME_INR.labels(
+            service=SERVICE_NAME, stage="settled", corridor=metric_corridor(entry.corridor)
+        ).inc(entry.settled_inr)
         if mismatch:
             log.warning(
                 "ledger_amount_divergence tx_id=%s charged_inr=%.2f settled_inr=%.2f",
@@ -81,13 +87,10 @@ def record_entry(entry: LedgerRecord) -> dict[str, object]:
         else:
             log.info("ledger_committed tx_id=%s settled_inr=%.2f", entry.tx_id, entry.settled_inr)
 
-    record_high_cardinality_metric(
+    record_request_metrics(
         service=SERVICE_NAME,
         endpoint="/ledger/record",
         status_code=200,
-        user_id=entry.user_id,
-        tx_id=entry.tx_id,
-        request_id=req_id,
         duration_s=time.perf_counter() - t0,
     )
     return {"recorded": True, "tx_id": entry.tx_id, "mismatch": mismatch}

@@ -10,15 +10,20 @@ import uuid
 from contextlib import asynccontextmanager
 
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 from opentelemetry import trace
 from pydantic import BaseModel, Field
 
 from services.common.telemetry import (
     FINTECH_ACTIVE_FAULT_GAUGE,
+    FINTECH_COMMITTED_VOLUME_INR,
+    FINTECH_REQUESTS_TOTAL,
     FINTECH_SILENT_MISMATCH_TOTAL,
-    emit_noisy_request_logs,
-    record_high_cardinality_metric,
+    FINTECH_SLOW_SETTLEMENT_TOTAL,
+    METRIC_CORRIDORS,
+    emit_payment_debug_logs,
+    metric_corridor,
+    record_request_metrics,
     setup_telemetry,
     start_debug_heartbeat,
 )
@@ -48,6 +53,11 @@ class FaultModeRequest(BaseModel):
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     start_debug_heartbeat(log, SERVICE_NAME, interval_s=float(os.getenv("HEARTBEAT_INTERVAL_S", "2.0")))
+    FINTECH_REQUESTS_TOTAL.labels(SERVICE_NAME, "/pay", "503")
+    FINTECH_SLOW_SETTLEMENT_TOTAL.labels(service=SERVICE_NAME)
+    for corridor in METRIC_CORRIDORS:
+        FINTECH_SILENT_MISMATCH_TOTAL.labels(service=SERVICE_NAME, corridor=corridor)
+        FINTECH_COMMITTED_VOLUME_INR.labels(service=SERVICE_NAME, stage="charged", corridor=corridor)
     for m in VALID_MODES:
         FINTECH_ACTIVE_FAULT_GAUGE.labels(service=SERVICE_NAME, mode=m).set(
             1 if fault_state["mode"] == m else 0
@@ -78,25 +88,23 @@ def set_fault_mode(body: FaultModeRequest) -> dict[str, str]:
 
 
 @app.post("/pay")
-async def process_payment(req: PayRequest) -> dict[str, object]:
+async def process_payment(req: PayRequest, response: Response) -> dict[str, object]:
     t0 = time.perf_counter()
     tx_id = f"tx_{uuid.uuid4().hex[:12]}"
-    req_id = f"req_{uuid.uuid4().hex[:10]}"
     mode = fault_state["mode"]
     status_code = 200
 
     with tracer.start_as_current_span("payment.authorize") as span:
+        trace_headers = {"X-SigNix-Trace-ID": f"{span.get_span_context().trace_id:032x}"}
         span.set_attribute("fintech.tx_id", tx_id)
         span.set_attribute("fintech.corridor", req.corridor)
         span.set_attribute("fintech.amount_inr", req.amount_inr)
         span.set_attribute("fintech.fault_mode", mode)
 
-        emit_noisy_request_logs(
+        emit_payment_debug_logs(
             log,
             tx_id=tx_id,
             user_id=req.user_id,
-            customer_email=req.customer_email,
-            card_last4=req.card_last4,
             payload=req.model_dump(),
         )
 
@@ -113,6 +121,7 @@ async def process_payment(req: PayRequest) -> dict[str, object]:
                 )
                 if fraud_resp.status_code >= 500:
                     status_code = 502
+                    log.error("fraud_dependency_failed tx_id=%s downstream_status=%d", tx_id, fraud_resp.status_code)
                     raise HTTPException(status_code=502, detail="fraud check unavailable")
 
                 fraud_data = fraud_resp.json()
@@ -128,6 +137,7 @@ async def process_payment(req: PayRequest) -> dict[str, object]:
                     )
                     raise HTTPException(status_code=503, detail="acquiring bank unavailable")
 
+                settlement_started = time.perf_counter()
                 if mode == "slow_settlement":
                     delay = random.uniform(1.0, 2.2)
                     span.set_attribute("fintech.settlement_delay_s", round(delay, 3))
@@ -137,18 +147,6 @@ async def process_payment(req: PayRequest) -> dict[str, object]:
                 if mode == "silent_mismatch":
                     # Trap: HTTP returns 200 OK while ledger posts 10x less or drops decimal precision.
                     settled_amount = round(req.amount_inr * 0.1, 2)
-                    span.set_attribute("fintech.silent_mismatch", True)
-                    span.set_attribute("fintech.charged_inr", req.amount_inr)
-                    span.set_attribute("fintech.settled_inr", settled_amount)
-                    FINTECH_SILENT_MISMATCH_TOTAL.labels(
-                        service=SERVICE_NAME, corridor=req.corridor
-                    ).inc()
-                    log.error(
-                        "SILENT_SETTLEMENT_MISMATCH tx_id=%s charged_inr=%.2f settled_inr=%.2f status=200",
-                        tx_id,
-                        req.amount_inr,
-                        settled_amount,
-                    )
 
                 ledger_resp = await client.post(
                     f"{LEDGER_URL}/ledger/record",
@@ -162,7 +160,30 @@ async def process_payment(req: PayRequest) -> dict[str, object]:
                 )
                 if ledger_resp.status_code >= 500:
                     status_code = 503
+                    log.error("ledger_dependency_failed tx_id=%s downstream_status=%d", tx_id, ledger_resp.status_code)
                     raise HTTPException(status_code=503, detail="ledger post failed")
+
+                corridor = metric_corridor(req.corridor)
+                FINTECH_COMMITTED_VOLUME_INR.labels(service=SERVICE_NAME, stage="charged", corridor=corridor).inc(
+                    req.amount_inr
+                )
+                settlement_seconds = time.perf_counter() - settlement_started
+                span.set_attribute("fintech.settlement_duration_s", settlement_seconds)
+                if settlement_seconds > 0.8:
+                    FINTECH_SLOW_SETTLEMENT_TOTAL.labels(service=SERVICE_NAME).inc()
+                    log.warning("slow_settlement_observed tx_id=%s duration_ms=%.0f", tx_id, settlement_seconds * 1000)
+
+                if ledger_resp.json()["mismatch"]:
+                    span.set_attribute("fintech.silent_mismatch", True)
+                    span.set_attribute("fintech.charged_inr", req.amount_inr)
+                    span.set_attribute("fintech.settled_inr", settled_amount)
+                    FINTECH_SILENT_MISMATCH_TOTAL.labels(service=SERVICE_NAME, corridor=corridor).inc()
+                    log.error(
+                        "SILENT_SETTLEMENT_MISMATCH tx_id=%s charged_inr=%.2f settled_inr=%.2f status=200",
+                        tx_id,
+                        req.amount_inr,
+                        settled_amount,
+                    )
 
                 log.info(
                     "payment_completed tx_id=%s corridor=%s charged_inr=%.2f settled_inr=%.2f",
@@ -171,6 +192,7 @@ async def process_payment(req: PayRequest) -> dict[str, object]:
                     req.amount_inr,
                     settled_amount,
                 )
+                response.headers.update(trace_headers)
                 return {
                     "status": "SUCCESS",
                     "tx_id": tx_id,
@@ -178,22 +200,21 @@ async def process_payment(req: PayRequest) -> dict[str, object]:
                     "settled_inr": settled_amount,
                     "corridor": req.corridor,
                 }
-        except HTTPException:
+        except HTTPException as exc:
+            exc.headers = {**(exc.headers or {}), **trace_headers}
             raise
         except httpx.HTTPError as exc:
             status_code = 504
             span.set_attribute("error", True)
             log.error("downstream_http_error tx_id=%s error=%s", tx_id, type(exc).__name__)
-            raise HTTPException(status_code=504, detail=f"downstream error: {type(exc).__name__}")
+            raise HTTPException(status_code=504, detail=f"downstream error: {type(exc).__name__}", headers=trace_headers)
         finally:
-            record_high_cardinality_metric(
+            record_request_metrics(
                 service=SERVICE_NAME,
                 endpoint="/pay",
                 status_code=status_code,
-                user_id=req.user_id,
-                tx_id=tx_id,
-                request_id=req_id,
                 duration_s=time.perf_counter() - t0,
                 amount_inr=req.amount_inr,
                 merchant_tier=req.merchant_tier,
+                corridor=req.corridor,
             )

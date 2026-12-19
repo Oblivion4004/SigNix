@@ -1,0 +1,12 @@
+apiVersion: 1
+
+providers:
+  - name: sigNix
+    orgId: 1
+    folder: SigNix Dashboards
+    folderUid: signix
+    type: file
+    updateIntervalSeconds: 30
+    allowUiUpdates: false
+    options:
+      path: /var/lib/signix/dashboards

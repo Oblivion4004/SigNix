@@ -1,0 +1,200 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: payment_symptoms
+    folder: SigNix
+    interval: 10s
+    rules:
+      - uid: signix_gateway_503
+        title: Payment gateway is returning 503
+        condition: C
+        for: 10s
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+          team: payments
+          project: signix
+        annotations:
+          summary: Gateway /pay returned 503. Check upstream bank rejection and ledger dependency logs, then open the affected Tempo trace.
+          __dashboardUid__: signix-incident-evidence
+          __panelId__: "2"
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 120
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: 'sum(increase(fintech_http_requests_total{service="payment-gateway",endpoint="/pay",status_code="503"}[1m]))'
+              instant: true
+              range: false
+              refId: A
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              reducer: last
+              expression: A
+              refId: B
+          - refId: C
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+              refId: C
+      - uid: signix_slow_settlement
+        title: Payment settlement exceeded 800 ms
+        condition: C
+        for: 10s
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+          team: settlement
+          project: signix
+        annotations:
+          summary: A committed settlement exceeded 800 ms. Check slow_settlement_observed and inspect the gateway-to-ledger spans.
+          __dashboardUid__: signix-incident-evidence
+          __panelId__: "3"
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 120
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: 'sum(increase(fintech_slow_settlement_total{service="payment-gateway"}[1m]))'
+              instant: true
+              range: false
+              refId: A
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              reducer: last
+              expression: A
+              refId: B
+          - refId: C
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+              refId: C
+      - uid: signix_fraud_timeout
+        title: Fraud dependency returned 504
+        condition: C
+        for: 10s
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+          team: fraud
+          project: signix
+        annotations:
+          summary: Fraud scoring timed out. Check fraud_model_timeout and follow the trace to the gateway HTTP 502.
+          __dashboardUid__: signix-incident-evidence
+          __panelId__: "2"
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 120
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: 'sum(increase(fintech_http_requests_total{service="fraud-check",endpoint="/fraud/score",status_code="504"}[1m]))'
+              instant: true
+              range: false
+              refId: A
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              reducer: last
+              expression: A
+              refId: B
+          - refId: C
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+              refId: C
+      - uid: signix_silent_mismatch
+        title: HTTP 200 payment has a settlement mismatch
+        condition: C
+        for: 10s
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+          team: settlement
+          project: signix
+        annotations:
+          summary: A committed HTTP 200 payment charged a different amount than the ledger settled. Find SILENT_SETTLEMENT_MISMATCH and confirm ledger_amount_divergence by trace ID.
+          __dashboardUid__: signix-incident-evidence
+          __panelId__: "4"
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 120
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: 'sum(increase(fintech_silent_settlement_mismatch_total{service="payment-gateway"}[1m]))'
+              instant: true
+              range: false
+              refId: A
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              reducer: last
+              expression: A
+              refId: B
+          - refId: C
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+              refId: C

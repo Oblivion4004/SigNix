@@ -1,0 +1,24 @@
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: SigNix replay witness
+    receivers:
+      - uid: signix_replay_witness
+        type: webhook
+        disableResolveMessage: false
+        settings:
+          url: http://alert-witness:8081/grafana
+
+policies:
+  - orgId: 1
+    receiver: grafana-default-email
+    group_by: [grafana_folder, alertname]
+    routes:
+      - receiver: SigNix replay witness
+        object_matchers:
+          - [project, "=", signix]
+        group_by: [alertname, team, severity]
+        group_wait: 2s
+        group_interval: 5s
+        repeat_interval: 4h

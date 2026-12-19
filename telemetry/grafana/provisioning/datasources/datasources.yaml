@@ -1,6 +1,11 @@
 apiVersion: 1
 
 datasources:
+  - name: Recorded SigNix Evidence
+    type: grafana-testdata-datasource
+    uid: signix-recorded
+    access: proxy
+
   - name: Prometheus
     type: prometheus
     uid: prometheus

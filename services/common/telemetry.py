@@ -1,4 +1,4 @@
-"""Shared telemetry helpers with intentional Track 2 over-instrumentation traps."""
+"""Shared telemetry for the fintech services."""
 
 from __future__ import annotations
 
@@ -23,17 +23,20 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
 
-# Deliberately high-cardinality metrics (Trap 1: unbounded user_id, tx_id, request_id, instance_ip)
+_PAYMENT_CORRIDORS = frozenset({"upi_collect", "upi_qr", "imps", "card_3ds"})
+METRIC_CORRIDORS = (*sorted(_PAYMENT_CORRIDORS), "other")
+_MERCHANT_TIERS = frozenset({"retail", "smb", "enterprise", "standard"})
+
 FINTECH_REQUESTS_TOTAL = Counter(
     "fintech_http_requests_total",
-    "Total HTTP requests across fintech services (intentionally over-labeled)",
-    ["service", "endpoint", "status_code", "user_id", "tx_id", "request_id", "instance_ip"],
+    "Total HTTP requests across fintech services",
+    ["service", "endpoint", "status_code"],
 )
 
 FINTECH_PAYMENT_VOLUME_INR = Counter(
     "fintech_payment_volume_inr_total",
-    "Payment volume in INR (intentionally includes unbounded tx_id and merchant_tier)",
-    ["service", "status", "merchant_tier", "user_id", "tx_id"],
+    "Attempted payment volume in INR by request outcome",
+    ["service", "status", "merchant_tier", "corridor"],
 )
 
 FINTECH_REQUEST_DURATION_SECONDS = Histogram(
@@ -47,6 +50,18 @@ FINTECH_SILENT_MISMATCH_TOTAL = Counter(
     "fintech_silent_settlement_mismatch_total",
     "Silent HTTP 200 settlement mismatches between charged amount and ledger amount",
     ["service", "corridor"],
+)
+
+FINTECH_SLOW_SETTLEMENT_TOTAL = Counter(
+    "fintech_slow_settlement_total",
+    "Committed gateway settlements that took more than 800 ms",
+    ["service"],
+)
+
+FINTECH_COMMITTED_VOLUME_INR = Counter(
+    "fintech_committed_volume_inr_total",
+    "Committed gateway charges and ledger settlements in INR",
+    ["service", "stage", "corridor"],
 )
 
 FINTECH_ACTIVE_FAULT_GAUGE = Gauge(
@@ -155,28 +170,25 @@ def start_debug_heartbeat(logger: logging.Logger, service_name: str, interval_s:
     thread.start()
 
 
-def record_high_cardinality_metric(
+def metric_corridor(corridor: str) -> str:
+    return corridor if corridor in _PAYMENT_CORRIDORS else "other"
+
+
+def record_request_metrics(
     *,
     service: str,
     endpoint: str,
     status_code: int,
-    user_id: str,
-    tx_id: str,
-    request_id: str,
     duration_s: float,
     amount_inr: float = 0.0,
     merchant_tier: str = "standard",
+    corridor: str = "other",
 ) -> None:
-    """Record metrics carrying intentional high-cardinality labels."""
-    host_ip = socket.gethostname()
+    """Record service RED metrics and attempted INR without per-request series."""
     FINTECH_REQUESTS_TOTAL.labels(
         service=service,
         endpoint=endpoint,
         status_code=str(status_code),
-        user_id=user_id,
-        tx_id=tx_id,
-        request_id=request_id,
-        instance_ip=host_ip,
     ).inc()
 
     status_bucket = "error" if status_code >= 500 else ("client_err" if status_code >= 400 else "ok")
@@ -190,28 +202,23 @@ def record_high_cardinality_metric(
         FINTECH_PAYMENT_VOLUME_INR.labels(
             service=service,
             status=status_bucket,
-            merchant_tier=merchant_tier,
-            user_id=user_id,
-            tx_id=tx_id,
+            merchant_tier=merchant_tier if merchant_tier in _MERCHANT_TIERS else "other",
+            corridor=metric_corridor(corridor),
         ).inc(amount_inr)
 
 
-def emit_noisy_request_logs(
+def emit_payment_debug_logs(
     logger: logging.Logger,
     *,
     tx_id: str,
     user_id: str,
-    customer_email: str,
-    card_last4: str,
     payload: dict[str, Any],
 ) -> None:
-    """Trap 2: Log verbose debug traces and sensitive fields unnecessarily on healthy paths."""
+    """Log request diagnostics without putting customer payment details in either handler."""
     logger.debug(
-        "request_headers_parsed tx_id=%s user_id=%s email=%s card_last4=%s step=validate_schema",
+        "request_headers_parsed tx_id=%s user_id=%s email=[REDACTED] card_last4=[REDACTED] step=validate_schema",
         tx_id,
         user_id,
-        customer_email,
-        card_last4,
     )
     logger.debug(
         "payload_serialization_complete tx_id=%s raw_keys=%s status=continue",

@@ -1,0 +1,8 @@
+# Local Track 2 alert delivery evidence. The receiver has no published port.
+services:
+  alert-witness:
+    image: python:3.12-slim
+    command: ["python", "/opt/signix/alert_witness.py"]
+    volumes:
+      - ./scripts/alert_witness.py:/opt/signix/alert_witness.py:ro
+    mem_limit: 48m

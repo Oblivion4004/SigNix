@@ -1,0 +1,9 @@
+# Add to the candidate Compose invocation after compose.baseline.yml.
+services:
+  grafana:
+    volumes: !override
+      - grafana_data:/var/lib/grafana
+      - ./telemetry/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./telemetry/grafana/provisioning/alerting:/etc/grafana/provisioning/alerting:ro
+      - ./candidate/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./candidate/grafana/dashboards:/var/lib/signix/dashboards:ro
